@@ -19,7 +19,7 @@ use Tobento\Service\Money\Exception\TaxBreakdownCreateException;
 use Tobento\Service\Money\Number\NumberFactory;
 use Tobento\Service\Money\Number\NumberFactoryInterface;
 use Tobento\Service\Money\Number\NumberInterface;
-use Tobento\Service\Money\Price\PricesInterface;
+use Tobento\Service\Money\Price\LinePricesInterface;
 use Tobento\Service\Money\Tax\TaxFactory;
 use Tobento\Service\Money\Tax\TaxFactoryInterface;
 use Tobento\Service\Money\Tax\TaxInterface;
@@ -114,20 +114,20 @@ class TaxBreakdownFactory implements TaxBreakdownFactoryInterface
     }
 
     /**
-     * Create a new TaxBreakdown from tax line prices such as TaxBreakdownInterface::toPrices()
+     * Create a new TaxBreakdown from tax line prices such as TaxBreakdownInterface::toLinePrices()
      * or stored tax totals: the tax, net and gross of each price, the parent tax from meta['tax_parent'].
      *
-     * @param PricesInterface $prices
-     * @param string $currencyKey The currency of the prices, also for empty prices.
+     * @param LinePricesInterface $linePrices
+     * @param string $currencyKey The currency of the prices, also for empty line prices.
      * @return TaxBreakdownInterface
      * @throws TaxBreakdownCreateException If a price has another currency or a parent snapshot is invalid.
      */
-    public function createTaxBreakdownFromPrices(PricesInterface $prices, string $currencyKey): TaxBreakdownInterface
+    public function createTaxBreakdownFromLinePrices(LinePricesInterface $linePrices, string $currencyKey): TaxBreakdownInterface
     {
         try {
             $created = [];
 
-            foreach ($prices as $price) {
+            foreach ($linePrices as $price) {
                 if ($price->currencyKey() !== $currencyKey) {
                     throw new InvalidArgumentException(sprintf(
                         'Tax breakdown price currency [%s] is not [%s]',
