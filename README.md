@@ -18,6 +18,8 @@ Prices, taxes and currencies with exact decimal numbers, for anything concerning
         - [Price Factory](#price-factory)
         - [Price Interface](#price-interface)
         - [Price Unit](#price-unit)
+        - [Line Prices](#line-prices)
+        - [Split Price](#split-price)
         - [Stored Prices](#stored-prices)
     - [Price Calculator](#price-calculator)
     - [Prices](#prices)
@@ -1612,6 +1614,193 @@ echo json_encode($unit);
 // {"size":"250","per":"100","label":"g"}
 ```
 
+### Line Prices
+
+Line prices implement the `LinePricesInterface`: prices that add up, e.g. the totals of the lines of a cart or the line prices of a [split price](#split-price). They are keyed like given, e.g. by line key. Unlike [prices](#prices), they are no alternatives to pick one of. The default implementation `LinePrices` is immutable. Prices in different currencies throw a `CurrencyMismatchException`.
+
+```php
+use Tobento\Service\Money\Number\Number;
+use Tobento\Service\Money\Price\LinePrices;
+use Tobento\Service\Money\Price\LinePricesInterface;
+use Tobento\Service\Money\Price\PriceFactory;
+use Tobento\Service\Money\Tax\Tax;
+use Tobento\Service\Money\Tax\Taxes;
+
+$priceFactory = new PriceFactory(defaultCurrencyKey: 'CHF')
+    ->withTaxes(taxes: new Taxes(
+        new Tax(id: 1, rate: new Number(value: '8.1'), name: 'Tax 8.1%'),
+        new Tax(id: 2, rate: new Number(value: '2.6'), name: 'Tax 2.6%'),
+    ));
+
+$linePrices = new LinePrices(prices: [
+    'shirt' => $priceFactory->createPrice(gross: '89.80', tax: 1),
+    'tea' => $priceFactory->createPrice(gross: '37.20', tax: 2),
+]);
+
+var_dump($linePrices instanceof LinePricesInterface);
+// bool(true)
+```
+
+**has** and **get**
+
+Returns whether a price with the key exists, and the [price](#price-interface) by its key, null if none.
+
+```php
+use Tobento\Service\Money\Price\PriceInterface;
+
+var_dump($linePrices->has(key: 'tea'));
+// bool(true)
+
+$teaPrice = $linePrices->get(key: 'tea');
+
+var_dump($teaPrice instanceof PriceInterface);
+// bool(true)
+
+var_dump($teaPrice->gross()->value());
+// string(5) "37.20"
+
+var_dump($linePrices->get(key: 'coffee'));
+// NULL
+```
+
+**all**
+
+Returns all prices keyed like given, e.g. to add them up with the [Price Calculator](#price-calculator).
+
+```php
+var_dump(array_keys($linePrices->all()));
+// array(2) { [0]=> string(5) "shirt" [1]=> string(3) "tea" }
+
+$totalPrice = $priceFactory->calculator()->sum(...$linePrices->all());
+
+var_dump($totalPrice->gross()->value());
+// string(6) "127.00"
+```
+
+**count**
+
+Returns the number of prices, also by `count()`.
+
+```php
+var_dump($linePrices->count());
+// int(2)
+
+var_dump(count($linePrices));
+// int(2)
+```
+
+**Iterating**
+
+```php
+foreach ($linePrices as $key => $linePrice) {
+    echo $key.': '.$linePrice->gross().PHP_EOL;
+}
+// shirt: 89.80
+// tea: 37.20
+```
+
+**toArray** and **jsonSerialize**
+
+Return the prices as arrays keyed like given, e.g. to store them.
+
+```php
+$storedPrices = $linePrices->toArray();
+
+var_dump($storedPrices['tea']['gross']);
+// string(5) "37.20"
+```
+
+### Split Price
+
+A split price implements the `SplitPriceInterface`: a price with its [line prices](#line-prices), e.g. a fee split over the lines being paid, each with the tax of its line. The price is for display. With different taxes it has a [MixedTax](#mixed-tax), so it cannot be broken down by tax. The line prices are for the [tax breakdown](#tax-breakdown). The default implementation `SplitPrice` is immutable. Its line prices are usually created by `split()` of the [Price Calculator](#price-calculator) and its price by `sum()`.
+
+```php
+use Tobento\Service\Money\Currency\CurrencyFactory;
+use Tobento\Service\Money\Price\SplitPrice;
+use Tobento\Service\Money\Price\SplitPriceInterface;
+
+$calculator = $priceFactory->calculator();
+$chf = new CurrencyFactory()->createCurrency(key: 'CHF', decimals: 2, roundingGross: '0.05');
+
+// a fee of CHF 3.00 split over the line prices from above:
+$feeLinePrices = $calculator->split(amount: '3.00', prices: $linePrices, currency: $chf, type: 'payment');
+
+$splitPrice = new SplitPrice(
+    // The price, the sum of the line prices:
+    price: $calculator->sum(...$feeLinePrices->all()),
+
+    // The line prices, the price itself if not split:
+    linePrices: $feeLinePrices,
+);
+
+var_dump($splitPrice instanceof SplitPriceInterface);
+// bool(true)
+```
+
+No line prices, or one in another currency than the price, throw an `InvalidArgumentException`.
+
+```php
+use Tobento\Service\Money\Exception\InvalidArgumentException;
+use Tobento\Service\Money\Price\LinePrices;
+
+try {
+    new SplitPrice(price: $splitPrice->price(), linePrices: new LinePrices());
+} catch (InvalidArgumentException $e) {
+    echo $e->getMessage();
+    // A split price needs at least one line price
+}
+```
+
+Catch it only where values come from outside, e.g. an api or stored data. Values written in your own code need no try/catch: an invalid one is a mistake in the code, which the exception should reveal, so you can fix it.
+
+**price**
+
+Returns the [price](#price-interface), the sum of the line prices, e.g. to show the fee.
+
+```php
+use Tobento\Service\Money\Price\PriceInterface;
+
+$feePrice = $splitPrice->price();
+
+var_dump($feePrice instanceof PriceInterface);
+// bool(true)
+
+var_dump($feePrice->gross()->value());
+// string(4) "3.00"
+```
+
+**linePrices**
+
+Returns the [line prices](#line-prices), e.g. for the [tax breakdown](#tax-breakdown).
+
+```php
+use Tobento\Service\Money\Price\LinePricesInterface;
+
+$feeLinePrices = $splitPrice->linePrices();
+
+var_dump($feeLinePrices instanceof LinePricesInterface);
+// bool(true)
+
+var_dump($feeLinePrices->get(key: 'shirt')?->gross()->value());
+// string(4) "2.12"
+
+$taxBreakdown = $calculator->taxBreakdown(prices: $feeLinePrices->all(), currency: $chf);
+
+var_dump($taxBreakdown->count());
+// int(2)
+```
+
+**toArray** and **jsonSerialize**
+
+Return the price and its line prices as arrays, e.g. to store them.
+
+```php
+$storedPrice = $splitPrice->toArray();
+
+var_dump(array_keys($storedPrice));
+// array(2) { [0]=> string(5) "price" [1]=> string(11) "line_prices" }
+```
+
 ### Stored Prices
 
 `toArray()` returns the price with a snapshot of its [tax](#taxes), and of the [exchange rate](#exchange-rate-interface) and [unit](#price-unit) if set. `createPriceFromArray()` of the [Price Factory](#price-factory) uses the snapshot instead of the current taxes. So a stored order keeps its tax rate after a change of the rate.
@@ -1851,7 +2040,33 @@ var_dump($discountPrices['shirt']->get()->value(), $discountPrices['tea']->get()
 // string(5) "-5.85"
 ```
 
-No prices, prices with a total of zero or an amount that is no multiple of the step throw an `InvalidArgumentException`. Use the [tax breakdown](#tax-breakdown) on the shares to get them per tax.
+No prices, prices with a total of zero or an amount that is no multiple of the step throw an `InvalidArgumentException`. Use the [tax breakdown](#tax-breakdown) on the shares to get them per tax. To get the shares as [line prices](#line-prices), use `split()`.
+
+**split**
+
+Returns an amount split across the prices like `allocate()`, as [line prices](#line-prices) keyed like the given prices, e.g. a fee following the taxes of the lines. It has the same parameters, and the prices may also be line prices. Use it with a [split price](#split-price) to keep the sum and its line prices together.
+
+```php
+use Tobento\Service\Money\Price\LinePrices;
+use Tobento\Service\Money\Price\LinePricesInterface;
+
+$feeLinePrices = $calculator->split(
+    amount: '3.00',
+    prices: new LinePrices(prices: [
+        'shirt' => $priceFactory->createPrice(gross: '89.80', tax: 1),
+        'tea' => $priceFactory->createPrice(gross: '37.20', tax: 2),
+    ]),
+    currency: $chf,
+    type: 'payment',
+);
+
+var_dump($feeLinePrices instanceof LinePricesInterface);
+// bool(true)
+
+var_dump($feeLinePrices->get(key: 'shirt')?->get()->value(), $feeLinePrices->get(key: 'tea')?->get()->value());
+// string(4) "2.12"
+// string(4) "0.88"
+```
 
 **withRegular**
 
@@ -5809,7 +6024,7 @@ try {
 | `CurrencyCreateException` | The [Currency Factory](#currency-factory) and the `CurrenciesFactory`. | `data()` |
 | `ExchangeRateCreateException` | The [Exchange Rate Factory](#exchange-rate-factory). | `data()` |
 | `InvalidNumberException` | A [number](#number) of an invalid value. | `number()` |
-| `CurrencyMismatchException` | A calculation with prices in different currencies. | `expected()`, `actual()` |
+| `CurrencyMismatchException` | A calculation with prices in different currencies, or [line prices](#line-prices) in different currencies. | `expected()`, `actual()` |
 | `ExchangeRateNotFoundException` | A conversion without an exchange rate. | `from()`, `to()` |
 | `PriceNotFoundException` | `find()` of prices without a match and without a fallback price. | |
 | `InvalidArgumentException`, `LogicException`, `OverflowException` | An invalid argument, a missing setup or an amount too large for an integer. | |
