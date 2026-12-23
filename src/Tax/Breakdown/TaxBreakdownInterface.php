@@ -17,7 +17,7 @@ use Countable;
 use IteratorAggregate;
 use JsonSerializable;
 use Tobento\Service\Money\Number\NumberInterface;
-use Tobento\Service\Money\Price\PricesInterface;
+use Tobento\Service\Money\Price\LinePricesInterface;
 
 /**
  * The amounts per tax such as for an invoice.
@@ -62,13 +62,13 @@ interface TaxBreakdownInterface extends IteratorAggregate, Countable, JsonSerial
     public function taxAmount(): NumberInterface;
 
     /**
-     * Returns the items as prices of type 'tax', e.g. to store them as order totals:
+     * Returns the items as line prices of type 'tax', e.g. to store them as order totals:
      * the tax of the item, the net it is calculated on and the gross (net plus tax).
      * For a tax of another tax (e.g. GST of a combined tax) the parent tax snapshot is in meta['tax_parent'].
      *
-     * @return PricesInterface
+     * @return LinePricesInterface
      */
-    public function toPrices(): PricesInterface;
+    public function toLinePrices(): LinePricesInterface;
 
     /**
      * Returns the breakdown as array, e.g. to store it with an order:
