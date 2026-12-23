@@ -1,6 +1,6 @@
 {
     "name": "tobento/service-money",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "type": "library",
     "description": "Money service for PHP applications.",
     "keywords": [
