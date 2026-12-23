@@ -89,4 +89,14 @@ interface PricesFactoryInterface
      * @throws PriceCreateException
      */
     public function createPricesFromArray(array $prices): PricesInterface;
+
+    /**
+     * Create new LinePrices from an array of price arrays such as stored tax totals, keeping the keys.
+     * An entry that is not an array or prices in different currencies throw, with the data.
+     *
+     * @param array<array-key, mixed> $linePrices
+     * @return LinePricesInterface
+     * @throws PriceCreateException
+     */
+    public function createLinePricesFromArray(array $linePrices): LinePricesInterface;
 }
