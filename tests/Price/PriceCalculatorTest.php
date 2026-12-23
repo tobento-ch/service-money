@@ -26,6 +26,8 @@ use Tobento\Service\Money\Exception\LogicException;
 use Tobento\Service\Money\Exception\NumberCreateException;
 use Tobento\Service\Money\Number\Number;
 use Tobento\Service\Money\Number\NumberInterface;
+use Tobento\Service\Money\Price\LinePrices;
+use Tobento\Service\Money\Price\LinePricesInterface;
 use Tobento\Service\Money\Price\PriceCalculator;
 use Tobento\Service\Money\Price\PriceCalculatorInterface;
 use Tobento\Service\Money\Price\PriceFactory;
@@ -1013,6 +1015,76 @@ class PriceCalculatorTest extends TestCase
 
         // a total instead of the line prices:
         new PriceCalculator()->allocate(amount: '-2.00', prices: [$this->price(gross: '10.00', tax: new MixedTax())]);
+    }
+
+    public function testSplitMethod()
+    {
+        $prices = [
+            $this->price(gross: '60.00', tax: $this->tax()),
+            $this->price(gross: '40.00', tax: $this->tax()),
+        ];
+
+        $linePrices = new PriceCalculator()->split(amount: '-20.00', prices: $prices, currency: $this->currency());
+
+        $this->assertInstanceOf(LinePricesInterface::class, $linePrices);
+        $this->assertSame([0, 1], array_keys($linePrices->all()));
+        $this->assertSame('-12.00', $linePrices->get(key: 0)?->gross()->value());
+        $this->assertSame('-8.00', $linePrices->get(key: 1)?->gross()->value());
+    }
+
+    public function testSplitMethodReturnsSameAsAllocateMethod()
+    {
+        $prices = ['line-b' => $this->price(gross: '30.00', tax: $this->tax()), 7 => $this->price(gross: '10.00')];
+        $calculator = new PriceCalculator();
+
+        $linePrices = $calculator->split(amount: '8.00', prices: $prices, currency: $this->currency(), step: '0.05', type: 'payment');
+        $allocated = $calculator->allocate(amount: '8.00', prices: $prices, currency: $this->currency(), step: '0.05', type: 'payment');
+
+        // keyed like the given prices, also int keys:
+        $this->assertSame(['line-b', 7], array_keys($linePrices->all()));
+        $this->assertSame(
+            array_map(fn (PriceInterface $price): array => $price->toArray(), $allocated),
+            $linePrices->toArray(),
+        );
+    }
+
+    public function testSplitMethodWithLinePrices()
+    {
+        $prices = new LinePrices(prices: ['pen' => $this->price(gross: '30.00'), 'book' => $this->price(gross: '10.00')]);
+
+        $linePrices = new PriceCalculator()->split(amount: '4.00', prices: $prices, currency: $this->currency());
+
+        $this->assertSame('3.00', $linePrices->get(key: 'pen')?->gross()->value());
+        $this->assertSame('1.00', $linePrices->get(key: 'book')?->gross()->value());
+    }
+
+    public function testSplitMethodOverPricesWithDifferentTaxes()
+    {
+        $reducedTax = new Tax(id: 2, rate: new Number('2.6'), name: 'Reduced');
+        $standardTax = $this->tax();
+        $prices = [
+            $this->price(gross: '102.60', tax: $reducedTax),
+            $this->price(gross: '54.05', tax: $standardTax),
+        ];
+        $calculator = new PriceCalculator();
+
+        // e.g. a fee of 3.00 following the taxes of what is being paid:
+        $linePrices = $calculator->split(amount: '3.00', prices: $prices, currency: $this->currency(), type: 'payment');
+
+        $this->assertSame('1.96', $linePrices->get(key: 0)?->gross()->value());
+        $this->assertSame($reducedTax, $linePrices->get(key: 0)?->tax());
+        $this->assertSame('1.04', $linePrices->get(key: 1)?->gross()->value());
+        $this->assertSame($standardTax, $linePrices->get(key: 1)?->tax());
+
+        // the parts can be broken down by tax:
+        $this->assertSame(2, $calculator->taxBreakdown(prices: $linePrices->all())->count());
+    }
+
+    public function testSplitMethodThrowsInvalidArgumentExceptionWithoutPrices()
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new PriceCalculator()->split(amount: '-2.00', prices: new LinePrices());
     }
 
     public function testRoundingDifferenceMethod()
