@@ -582,6 +582,47 @@ class PriceCalculator implements PriceCalculatorInterface
     }
 
     /**
+     * Returns the amount split across the prices in proportion to their effective amounts, like allocate(),
+     * as line prices keyed like the given prices, e.g. a fee of 2.00 on the cart lines, each part with the line tax.
+     * The parts add up exactly to the amount.
+     *
+     * @param NumberInterface|string|int $amount Such as '2.00'.
+     * @param LinePricesInterface|array<array-key, PriceInterface> $prices The line prices.
+     * @param bool $gross If true the amount is gross and split by gross amounts, otherwise net.
+     * @param null|CurrencyInterface $currency If set, the parts are rounded to the currency decimals.
+     * @param null|NumberInterface|string $step If set, each part is a multiple of the step, e.g. '0.05'.
+     *     The amount must be a multiple of the step.
+     * @param string $type The type of the returned prices.
+     * @param RoundingMode $mode
+     * @return LinePricesInterface
+     * @throws InvalidArgumentException If no prices are given, their total is zero, the step is zero
+     *     or the amount is not a multiple of the step.
+     */
+    public function split(
+        NumberInterface|string|int $amount,
+        LinePricesInterface|array $prices,
+        bool $gross = true,
+        null|CurrencyInterface $currency = null,
+        null|NumberInterface|string $step = null,
+        string $type = 'discount',
+        RoundingMode $mode = RoundingMode::HalfAwayFromZero,
+    ): LinePricesInterface {
+        if ($prices instanceof LinePricesInterface) {
+            $prices = $prices->all();
+        }
+
+        return new LinePrices(prices: $this->allocate(
+            amount: $amount,
+            prices: $prices,
+            gross: $gross,
+            currency: $currency,
+            step: $step,
+            type: $type,
+            mode: $mode,
+        ));
+    }
+
+    /**
      * Returns the rounding difference of the effective amount as a price of type 'rounding' without tax.
      *
      * @param PriceInterface $price
