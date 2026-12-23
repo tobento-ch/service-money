@@ -301,22 +301,28 @@ class PriceCalculator implements PriceCalculatorInterface
 
     /**
      * Returns a new price with the regular and discount amounts of all prices added, e.g. for a cart total.
+     * Line prices are added by their prices, e.g. sum($itemTotals, $shippingPrice).
      * The other fields are taken from the first price. The tax is kept if all prices have
      * the same tax, otherwise it is a MixedTax (has tax, but no single rate), a NullTax only if all have no tax.
      * The exchange rate and the unit are kept if all prices have the same, otherwise they are null.
      *
-     * @param PriceInterface ...$prices
+     * @param PriceInterface|LinePricesInterface ...$prices
      * @return PriceInterface
-     * @throws InvalidArgumentException If no prices are given.
+     * @throws InvalidArgumentException If no prices are given, also if all line prices are empty.
      */
-    public function sum(PriceInterface ...$prices): PriceInterface
+    public function sum(PriceInterface|LinePricesInterface ...$prices): PriceInterface
     {
-        $this->ensurePrices($prices);
+        $priceList = $this->toPriceList($prices);
+        $this->ensurePrices($priceList);
 
-        $total = array_shift($prices);
+        $total = null;
 
-        foreach ($prices as $price) {
-            $total = $this->add($total, $price);
+        foreach ($priceList as $price) {
+            $total = $total === null ? $price : $this->add($total, $price);
+        }
+
+        if ($total === null) {
+            throw new InvalidArgumentException('At least one price is required');
         }
 
         return $total;
@@ -484,18 +490,22 @@ class PriceCalculator implements PriceCalculatorInterface
      * calculated by the tax breakdown strategy (default: LineTaxBreakdownStrategy).
      * Pass the line prices, not totals, as totals with mixed taxes have no tax.
      *
-     * @param array<array-key, PriceInterface> $prices
+     * @param LinePricesInterface|array<array-key, PriceInterface> $prices
      * @param null|CurrencyInterface $currency If set, the amounts are rounded to the currency decimals, otherwise unrounded.
      * @param RoundingMode $mode
      * @return TaxBreakdownInterface
      * @throws InvalidArgumentException If no prices are given.
      */
     public function taxBreakdown(
-        array $prices,
+        LinePricesInterface|array $prices,
         null|CurrencyInterface $currency = null,
         RoundingMode $mode = RoundingMode::HalfAwayFromZero,
     ): TaxBreakdownInterface
     {
+        if ($prices instanceof LinePricesInterface) {
+            $prices = $prices->all();
+        }
+
         return $this->taxBreakdownStrategy->breakdown($prices, $currency, $mode);
     }
 
@@ -651,6 +661,31 @@ class PriceCalculator implements PriceCalculatorInterface
             exchangeRate: $price->exchangeRate(),
             unit: $price->unit(),
         );
+    }
+
+    /**
+     * Returns the prices as a list, the line prices by their prices.
+     *
+     * @param array<array-key, PriceInterface|LinePricesInterface> $prices
+     * @return array<int, PriceInterface>
+     */
+    protected function toPriceList(array $prices): array
+    {
+        $list = [];
+
+        foreach ($prices as $price) {
+            if ($price instanceof LinePricesInterface) {
+                foreach ($price->all() as $linePrice) {
+                    $list[] = $linePrice;
+                }
+
+                continue;
+            }
+
+            $list[] = $price;
+        }
+
+        return $list;
     }
 
     /**
