@@ -38,17 +38,34 @@ class LinePrices implements LinePricesInterface
      */
     public function __construct(array $prices = [])
     {
-        $currencyKey = null;
+        $this->ensureSameCurrency($prices);
+        $this->prices = $prices;
+    }
 
-        foreach ($prices as $price) {
-            $currencyKey ??= $price->currencyKey();
+    /**
+     * Returns a new instance with the prices of the specified line prices added after the prices,
+     * e.g. the totals after the item totals. The keys of the prices are kept, the added prices get the next int keys,
+     * so prices with the same key never replace each other.
+     *
+     * @param LinePricesInterface ...$linePrices
+     * @return static
+     * @throws CurrencyMismatchException If the added prices are in another currency.
+     */
+    public function withAdded(LinePricesInterface ...$linePrices): static
+    {
+        $prices = $this->all();
 
-            if ($price->currencyKey() !== $currencyKey) {
-                throw new CurrencyMismatchException($currencyKey, $price->currencyKey());
+        foreach ($linePrices as $added) {
+            foreach ($added->all() as $price) {
+                $prices[] = $price;
             }
         }
 
-        $this->prices = $prices;
+        $this->ensureSameCurrency($prices);
+
+        $new = clone $this;
+        $new->prices = $prices;
+        return $new;
     }
 
     /**
@@ -121,5 +138,24 @@ class LinePrices implements LinePricesInterface
     public function getIterator(): Traversable
     {
         return new ArrayIterator($this->all());
+    }
+
+    /**
+     * Ensures the prices are all in the same currency.
+     *
+     * @param array<array-key, PriceInterface> $prices
+     * @return void
+     */
+    protected function ensureSameCurrency(array $prices): void
+    {
+        $currencyKey = null;
+
+        foreach ($prices as $price) {
+            $currencyKey ??= $price->currencyKey();
+
+            if ($price->currencyKey() !== $currencyKey) {
+                throw new CurrencyMismatchException($currencyKey, $price->currencyKey());
+            }
+        }
     }
 }
