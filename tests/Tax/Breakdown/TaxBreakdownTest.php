@@ -16,8 +16,8 @@ namespace Tobento\Service\Money\Test\Tax\Breakdown;
 use PHPUnit\Framework\TestCase;
 use Tobento\Service\Money\Exception\InvalidArgumentException;
 use Tobento\Service\Money\Number\Number;
+use Tobento\Service\Money\Price\LinePricesInterface;
 use Tobento\Service\Money\Price\PriceInterface;
-use Tobento\Service\Money\Price\PricesInterface;
 use Tobento\Service\Money\Tax\Breakdown\TaxBreakdown;
 use Tobento\Service\Money\Tax\Breakdown\TaxBreakdownInterface;
 use Tobento\Service\Money\Tax\Breakdown\TaxBreakdownItem;
@@ -126,14 +126,14 @@ class TaxBreakdownTest extends TestCase
         $this->assertSame('0', new TaxBreakdown('CHF')->taxAmount()->value());
     }
 
-    public function testToPricesMethod()
+    public function testToLinePricesMethod()
     {
-        $prices = new TaxBreakdown('CHF', $this->item())->toPrices();
+        $linePrices = new TaxBreakdown('CHF', $this->item())->toLinePrices();
 
-        $this->assertInstanceOf(PricesInterface::class, $prices);
-        $this->assertSame(1, $prices->count());
+        $this->assertInstanceOf(LinePricesInterface::class, $linePrices);
+        $this->assertSame(1, $linePrices->count());
 
-        $price = $prices->first();
+        $price = $linePrices->get(0);
 
         $this->assertInstanceOf(PriceInterface::class, $price);
         $this->assertSame('tax', $price->type());
@@ -144,14 +144,14 @@ class TaxBreakdownTest extends TestCase
         $this->assertSame([], $price->meta());
     }
 
-    public function testToPricesMethodWithParentTax()
+    public function testToLinePricesMethodWithParentTax()
     {
-        $prices = $this->combinedBreakdown()->toPrices();
+        $linePrices = $this->combinedBreakdown()->toLinePrices();
 
-        $this->assertSame(3, $prices->count());
+        $this->assertSame(3, $linePrices->count());
         // the parent tax snapshot, e.g. to show GST of a combined tax:
-        $this->assertSame($this->combinedTax()->toArray(), $prices->first()->metaValue(key: 'tax_parent'));
-        $this->assertNull($prices->last()->metaValue(key: 'tax_parent'));
+        $this->assertSame($this->combinedTax()->toArray(), $linePrices->get(0)?->metaValue(key: 'tax_parent'));
+        $this->assertNull($linePrices->get(2)?->metaValue(key: 'tax_parent'));
     }
 
     public function testToArrayMethod()
