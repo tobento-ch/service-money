@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Tobento\Service\Money\Price;
 
 use Tobento\Service\Money\Currency\CurrencyInterface;
+use Tobento\Service\Money\Exception\CurrencyMismatchException;
 use Tobento\Service\Money\Exception\PriceCreateException;
 use Tobento\Service\Money\Price\Rule\Active;
 use Tobento\Service\Money\Price\Rule\Country;
@@ -186,5 +187,35 @@ class PricesFactory implements PricesFactoryInterface
         }
 
         return $this->createPrices(...$created);
+    }
+
+    /**
+     * Create new LinePrices from an array of price arrays such as stored tax totals, keeping the keys.
+     * An entry that is not an array or prices in different currencies throw, with the data.
+     *
+     * @param array<array-key, mixed> $linePrices
+     * @return LinePricesInterface
+     * @throws PriceCreateException
+     */
+    public function createLinePricesFromArray(array $linePrices): LinePricesInterface
+    {
+        $created = [];
+
+        foreach ($linePrices as $key => $price) {
+            if (!is_array($price)) {
+                throw new PriceCreateException(
+                    data: [$key => $price],
+                    message: sprintf('Invalid price at [%s], an array expected', $key),
+                );
+            }
+
+            $created[$key] = $this->priceFactory()->createPriceFromArray($price);
+        }
+
+        try {
+            return new LinePrices(prices: $created);
+        } catch (CurrencyMismatchException $e) {
+            throw new PriceCreateException(data: $linePrices, message: $e->getMessage(), previous: $e);
+        }
     }
 }
