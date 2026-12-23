@@ -501,6 +501,39 @@ class PriceCalculatorTest extends TestCase
         $this->assertSame('15.00', new PriceCalculator()->sum(...$prices)->gross()->value());
     }
 
+    public function testSumMethodWithLinePrices()
+    {
+        // mixed keys, e.g. item keys, can not be spread into the method:
+        $linePrices = new LinePrices(prices: ['pen' => $this->price(gross: '10.00'), 42 => $this->price(gross: '5.00')]);
+
+        $this->assertSame('15.00', new PriceCalculator()->sum($linePrices)->gross()->value());
+    }
+
+    public function testSumMethodWithLinePricesAndPrices()
+    {
+        $itemTotals = new LinePrices(prices: ['pen' => $this->price(gross: '10.00'), 'book' => $this->price(gross: '5.00')]);
+        $totals = new LinePrices(prices: ['shipping' => $this->price(gross: '4.00')]);
+
+        $price = new PriceCalculator()->sum($itemTotals, $totals, $this->price(gross: '0.95'), new LinePrices());
+
+        $this->assertSame('19.95', $price->gross()->value());
+    }
+
+    public function testSumMethodWithLinePricesOfOnePrice()
+    {
+        $price = $this->price(gross: '10.00');
+
+        $this->assertSame($price, new PriceCalculator()->sum(new LinePrices(prices: [$price])));
+    }
+
+    public function testSumMethodThrowsInvalidArgumentExceptionWithEmptyLinePrices()
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('At least one price is required');
+
+        new PriceCalculator()->sum(new LinePrices(), new LinePrices());
+    }
+
     public function testSumMethodThrowsInvalidArgumentExceptionWithoutPrices()
     {
         $this->expectException(InvalidArgumentException::class);
@@ -799,6 +832,20 @@ class PriceCalculatorTest extends TestCase
         $this->assertSame(2, $taxBreakdown->count());
         $this->assertSame('21.07', $taxBreakdown->gross()->value());
         $this->assertSame('20.00', $taxBreakdown->net()->value());
+    }
+
+    public function testTaxBreakdownMethodWithLinePrices()
+    {
+        $prices = [
+            'pen' => $this->price(gross: '10.81', tax: $this->tax()),
+            7 => $this->price(gross: '10.26', tax: new Tax(id: 2, rate: new Number('2.6'))),
+        ];
+        $calculator = new PriceCalculator();
+
+        $this->assertSame(
+            $calculator->taxBreakdown(prices: $prices, currency: $this->currency())->toArray(),
+            $calculator->taxBreakdown(prices: new LinePrices(prices: $prices), currency: $this->currency())->toArray(),
+        );
     }
 
     public function testTaxBreakdownMethodUsesTaxBreakdownStrategy()
