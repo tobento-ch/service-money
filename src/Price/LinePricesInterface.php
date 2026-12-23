@@ -16,6 +16,7 @@ namespace Tobento\Service\Money\Price;
 use Countable;
 use IteratorAggregate;
 use JsonSerializable;
+use Tobento\Service\Money\Exception\CurrencyMismatchException;
 
 /**
  * Prices that add up, e.g. the totals of the lines of a cart or the parts of a split price.
@@ -25,6 +26,17 @@ use JsonSerializable;
  */
 interface LinePricesInterface extends IteratorAggregate, Countable, JsonSerializable
 {
+    /**
+     * Returns a new instance with the prices of the specified line prices added after the prices,
+     * e.g. the totals after the item totals. The keys of the prices are kept, the added prices get the next int keys,
+     * so prices with the same key never replace each other.
+     *
+     * @param LinePricesInterface ...$linePrices
+     * @return static
+     * @throws CurrencyMismatchException If the added prices are in another currency.
+     */
+    public function withAdded(LinePricesInterface ...$linePrices): static;
+
     /**
      * Returns true if a price with the specified key exists, otherwise false.
      *
