@@ -17,10 +17,9 @@ use PHPUnit\Framework\TestCase;
 use Tobento\Service\Money\Currency\Currency;
 use Tobento\Service\Money\Exception\TaxBreakdownCreateException;
 use Tobento\Service\Money\Number\Number;
+use Tobento\Service\Money\Price\LinePrices;
 use Tobento\Service\Money\Price\Price;
 use Tobento\Service\Money\Price\PriceFactory;
-use Tobento\Service\Money\Price\Prices;
-use Tobento\Service\Money\Price\PricesFactory;
 use Tobento\Service\Money\Tax\Breakdown\GrossTaxBreakdownStrategy;
 use Tobento\Service\Money\Tax\Breakdown\TaxBreakdownFactory;
 use Tobento\Service\Money\Tax\Breakdown\TaxBreakdownFactoryInterface;
@@ -198,44 +197,45 @@ class TaxBreakdownFactoryTest extends TestCase
         }
     }
 
-    public function testCreateTaxBreakdownFromPricesMethod()
+    public function testCreateTaxBreakdownFromLinePricesMethod()
     {
         $breakdown = $this->breakdown();
 
-        $restored = new TaxBreakdownFactory()->createTaxBreakdownFromPrices(prices: $breakdown->toPrices(), currencyKey: 'CHF');
+        $restored = new TaxBreakdownFactory()->createTaxBreakdownFromLinePrices(linePrices: $breakdown->toLinePrices(), currencyKey: 'CHF');
 
         $this->assertInstanceOf(TaxBreakdownInterface::class, $restored);
         $this->assertSame($breakdown->toArray(), $restored->toArray());
     }
 
-    public function testCreateTaxBreakdownFromPricesMethodWithStoredPrices()
+    public function testCreateTaxBreakdownFromLinePricesMethodWithStoredPrices()
     {
         // e.g. tax totals stored as prices with an order:
-        $array = json_decode(json_encode($this->breakdown()->toPrices()), true);
-        $storedPrices = new PricesFactory(priceFactory: new PriceFactory(defaultCurrencyKey: 'CHF'))->createPricesFromArray(prices: $array);
+        $array = json_decode(json_encode($this->breakdown()->toLinePrices()), true);
+        $priceFactory = new PriceFactory(defaultCurrencyKey: 'CHF');
+        $storedLinePrices = new LinePrices(prices: array_map(fn (array $price) => $priceFactory->createPriceFromArray(price: $price), $array));
 
-        $restored = new TaxBreakdownFactory()->createTaxBreakdownFromPrices(prices: $storedPrices, currencyKey: 'CHF');
+        $restored = new TaxBreakdownFactory()->createTaxBreakdownFromLinePrices(linePrices: $storedLinePrices, currencyKey: 'CHF');
 
         $this->assertSame($this->breakdown()->toArray(), $restored->toArray());
     }
 
-    public function testCreateTaxBreakdownFromPricesMethodWithoutPrices()
+    public function testCreateTaxBreakdownFromLinePricesMethodWithoutLinePrices()
     {
-        $breakdown = new TaxBreakdownFactory()->createTaxBreakdownFromPrices(prices: new Prices(), currencyKey: 'EUR');
+        $breakdown = new TaxBreakdownFactory()->createTaxBreakdownFromLinePrices(linePrices: new LinePrices(), currencyKey: 'EUR');
 
         $this->assertSame('EUR', $breakdown->currencyKey());
         $this->assertSame(0, $breakdown->count());
     }
 
-    public function testCreateTaxBreakdownFromPricesMethodThrowsTaxBreakdownCreateExceptionIfOtherCurrency()
+    public function testCreateTaxBreakdownFromLinePricesMethodThrowsTaxBreakdownCreateExceptionIfOtherCurrency()
     {
         $this->expectException(TaxBreakdownCreateException::class);
         $this->expectExceptionMessage('Tax breakdown price currency [CHF] is not [EUR]');
 
-        new TaxBreakdownFactory()->createTaxBreakdownFromPrices(prices: $this->breakdown()->toPrices(), currencyKey: 'EUR');
+        new TaxBreakdownFactory()->createTaxBreakdownFromLinePrices(linePrices: $this->breakdown()->toLinePrices(), currencyKey: 'EUR');
     }
 
-    public function testCreateTaxBreakdownFromPricesMethodThrowsTaxBreakdownCreateExceptionIfInvalidParent()
+    public function testCreateTaxBreakdownFromLinePricesMethodThrowsTaxBreakdownCreateExceptionIfInvalidParent()
     {
         $tax = new Tax(id: 1, rate: new Number('8.1'));
         $invalidParents = ['ch', ['id' => 1, 'rate' => '8.1']];
@@ -244,7 +244,7 @@ class TaxBreakdownFactoryTest extends TestCase
             $price = new Price(gross: new Number('10.81'), net: new Number('10.00'), currencyKey: 'CHF', tax: $tax, type: 'tax', meta: ['tax_parent' => $parent]);
 
             try {
-                new TaxBreakdownFactory()->createTaxBreakdownFromPrices(prices: new Prices($price), currencyKey: 'CHF');
+                new TaxBreakdownFactory()->createTaxBreakdownFromLinePrices(linePrices: new LinePrices(prices: [$price]), currencyKey: 'CHF');
                 $this->fail('No exception thrown for '.json_encode($parent));
             } catch (TaxBreakdownCreateException $e) {
                 $this->assertSame([], $e->data());
@@ -252,18 +252,18 @@ class TaxBreakdownFactoryTest extends TestCase
         }
     }
 
-    public function testCreateTaxBreakdownFromPricesMethodThrowsTaxBreakdownCreateExceptionIfSameTaxTwice()
+    public function testCreateTaxBreakdownFromLinePricesMethodThrowsTaxBreakdownCreateExceptionIfSameTaxTwice()
     {
         $this->expectException(TaxBreakdownCreateException::class);
         $this->expectExceptionMessage('Duplicate tax breakdown item [1|8.1]');
 
         $tax = new Tax(id: 1, rate: new Number('8.1'));
-        $prices = new Prices(
+        $linePrices = new LinePrices(prices: [
             new Price(gross: new Number('10.81'), net: new Number('10.00'), currencyKey: 'CHF', tax: $tax, type: 'tax'),
             new Price(gross: new Number('21.62'), net: new Number('20.00'), currencyKey: 'CHF', tax: $tax, type: 'tax'),
-        );
+        ]);
 
-        new TaxBreakdownFactory()->createTaxBreakdownFromPrices(prices: $prices, currencyKey: 'CHF');
+        new TaxBreakdownFactory()->createTaxBreakdownFromLinePrices(linePrices: $linePrices, currencyKey: 'CHF');
     }
 
     private function item(): TaxBreakdownItem
