@@ -86,6 +86,59 @@ class LinePricesTest extends TestCase
         new LinePrices(prices: [$this->price(gross: '9.00'), $this->price(gross: '12.00', currencyKey: 'EUR')]);
     }
 
+    public function testWithAddedMethod()
+    {
+        $penPrice = $this->price(gross: '9.00');
+        $bookPrice = $this->price(gross: '12.00');
+        $shippingPrice = $this->price(gross: '5.00');
+
+        $linePrices = new LinePrices(prices: ['pen' => $penPrice, 'book' => $bookPrice]);
+        $newLinePrices = $linePrices->withAdded(new LinePrices(prices: ['shipping' => $shippingPrice]));
+
+        $this->assertNotSame($linePrices, $newLinePrices);
+        $this->assertSame(['pen' => $penPrice, 'book' => $bookPrice], $linePrices->all());
+
+        // the keys of the prices are kept, the added prices get the next int keys:
+        $this->assertSame(['pen' => $penPrice, 'book' => $bookPrice, 0 => $shippingPrice], $newLinePrices->all());
+    }
+
+    public function testWithAddedMethodDoesNotReplacePricesWithSameKey()
+    {
+        $shippingItemPrice = $this->price(gross: '20.00');
+        $shippingTotalPrice = $this->price(gross: '5.00');
+        $feePrice = $this->price(gross: '2.00');
+
+        $newLinePrices = new LinePrices(prices: ['shipping' => $shippingItemPrice, 3 => $feePrice])
+            ->withAdded(new LinePrices(prices: ['shipping' => $shippingTotalPrice, 3 => $feePrice]));
+
+        $this->assertSame(['shipping' => $shippingItemPrice, 3 => $feePrice, 4 => $shippingTotalPrice, 5 => $feePrice], $newLinePrices->all());
+    }
+
+    public function testWithAddedMethodWithSeveralAndEmptyLinePrices()
+    {
+        $penPrice = $this->price(gross: '9.00');
+        $shippingPrice = $this->price(gross: '5.00');
+        $feePrice = $this->price(gross: '2.00');
+
+        $newLinePrices = new LinePrices()->withAdded(
+            new LinePrices(prices: ['pen' => $penPrice]),
+            new LinePrices(),
+            new LinePrices(prices: [$shippingPrice, $feePrice]),
+        );
+
+        $this->assertSame([0 => $penPrice, 1 => $shippingPrice, 2 => $feePrice], $newLinePrices->all());
+        $this->assertSame(0, new LinePrices()->withAdded()->count());
+    }
+
+    public function testWithAddedMethodThrowsCurrencyMismatchExceptionIfCurrenciesDiffer()
+    {
+        $this->expectException(CurrencyMismatchException::class);
+        $this->expectExceptionMessage('Currency mismatch: expected [CHF] but got [EUR]');
+
+        new LinePrices(prices: [$this->price(gross: '9.00')])
+            ->withAdded(new LinePrices(prices: [$this->price(gross: '5.00', currencyKey: 'EUR')]));
+    }
+
     public function testHasMethod()
     {
         $linePrices = new LinePrices(prices: ['pen' => $this->price(gross: '9.00'), 0 => $this->price(gross: '12.00')]);
