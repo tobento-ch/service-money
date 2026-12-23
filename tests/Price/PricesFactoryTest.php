@@ -19,6 +19,8 @@ use Tobento\Service\Money\Currency\CurrencyConverter;
 use Tobento\Service\Money\Currency\ExchangeRates;
 use Tobento\Service\Money\Exception\PriceCreateException;
 use Tobento\Service\Money\Number\Number;
+use Tobento\Service\Money\Price\LinePrices;
+use Tobento\Service\Money\Price\LinePricesInterface;
 use Tobento\Service\Money\Price\PriceCalculator;
 use Tobento\Service\Money\Price\PriceFactory;
 use Tobento\Service\Money\Price\PriceFactoryInterface;
@@ -259,6 +261,68 @@ class PricesFactoryTest extends TestCase
             $this->fail('No exception thrown');
         } catch (PriceCreateException $e) {
             $this->assertSame($entry, $e->data());
+        }
+    }
+
+    public function testCreateLinePricesFromArrayMethod()
+    {
+        $linePrices = $this->factory()->createLinePricesFromArray(linePrices: [
+            'pen' => ['gross' => '10.00'],
+            42 => ['gross' => '9.00'],
+        ]);
+
+        $this->assertInstanceOf(LinePricesInterface::class, $linePrices);
+        // the keys are kept, e.g. the line keys:
+        $this->assertSame(['pen', 42], array_keys($linePrices->all()));
+        $this->assertSame('9.00', $linePrices->get(key: 42)?->gross()->value());
+    }
+
+    public function testCreateLinePricesFromArrayMethodWithoutLinePrices()
+    {
+        $this->assertSame(0, $this->factory()->createLinePricesFromArray(linePrices: [])->count());
+    }
+
+    public function testCreateLinePricesFromArrayMethodUsesThePriceFactory()
+    {
+        $priceFactory = $this->priceFactory()->withTaxes(taxes: new Taxes(new Tax(id: 1, rate: new Number('8.1'))));
+
+        $linePrices = new PricesFactory(priceFactory: $priceFactory)->createLinePricesFromArray(linePrices: [['gross' => '10.81', 'tax_id' => 1]]);
+
+        // the tax resolved by the taxes of the injected price factory:
+        $this->assertSame('10', $linePrices->get(key: 0)?->net()->value());
+    }
+
+    public function testCreateLinePricesFromArrayMethodRestoresToArray()
+    {
+        $linePrices = new LinePrices(prices: ['a' => $this->price(gross: '10.00'), 'b' => $this->price(gross: '9.00')]);
+
+        $array = json_decode(json_encode($linePrices), true);
+
+        $this->assertSame($linePrices->toArray(), $this->factory()->createLinePricesFromArray(linePrices: $array)->toArray());
+    }
+
+    public function testCreateLinePricesFromArrayMethodThrowsPriceCreateExceptionIfEntryIsNotArray()
+    {
+        foreach (['tax' => 'invalid', 'empty' => null, 3 => 10] as $key => $entry) {
+            try {
+                $this->factory()->createLinePricesFromArray(linePrices: ['pen' => ['gross' => '10.00'], $key => $entry]);
+                $this->fail(sprintf('No exception thrown for [%s]', $key));
+            } catch (PriceCreateException $e) {
+                $this->assertSame([$key => $entry], $e->data());
+                $this->assertSame(sprintf('Invalid price at [%s], an array expected', $key), $e->getMessage());
+            }
+        }
+    }
+
+    public function testCreateLinePricesFromArrayMethodThrowsPriceCreateExceptionIfDifferentCurrencies()
+    {
+        $data = [['gross' => '10.00', 'currency_key' => 'CHF'], ['gross' => '9.00', 'currency_key' => 'EUR']];
+
+        try {
+            $this->factory()->createLinePricesFromArray(linePrices: $data);
+            $this->fail('No exception thrown');
+        } catch (PriceCreateException $e) {
+            $this->assertSame($data, $e->data());
         }
     }
 
