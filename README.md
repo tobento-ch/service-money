@@ -2315,6 +2315,41 @@ try {
 
 Catch it only where values come from outside, e.g. an api or stored data. Values written in your own code need no try/catch: an invalid one is a mistake in the code, which the exception should reveal, so you can fix it.
 
+**createLinePricesFromArray**
+
+Creates [line prices](#line-prices) from an array of prices, e.g. the stored tax totals of an order. The keys are kept. Each price has the keys of `createPriceFromArray()` of the [Price Factory](#price-factory).
+
+```php
+use Tobento\Service\Money\Price\LinePricesInterface;
+
+$linePrices = $pricesFactory->createLinePricesFromArray(linePrices: [
+    'pen' => ['gross' => '49.90', 'tax_id' => 1],
+    'ink' => ['gross' => '12.00', 'tax_id' => 1],
+]);
+
+var_dump($linePrices instanceof LinePricesInterface);
+// bool(true)
+
+var_dump($linePrices->get(key: 'ink')?->gross()->value());
+// string(5) "12.00"
+```
+
+An invalid price, an entry that is not an array, or prices in different currencies throw a `PriceCreateException`:
+
+```php
+use Tobento\Service\Money\Exception\PriceCreateException;
+
+try {
+    $linePrices = $pricesFactory->createLinePricesFromArray(linePrices: [
+        ['gross' => '10.00', 'currency_key' => 'CHF'],
+        ['gross' => '9.00', 'currency_key' => 'EUR'],
+    ]);
+} catch (PriceCreateException $e) {
+    echo $e->getMessage();
+    // Currency mismatch: expected [CHF] but got [EUR]
+}
+```
+
 **createPrices**
 
 Creates prices implementing the [`PricesInterface`](#prices-interface) from price objects, e.g. created by the [Price Factory](#price-factory).
@@ -4171,17 +4206,19 @@ var_dump(array_keys($taxBreakdown->all()));
 // array(2) { [0]=> string(5) "1|8.1" [1]=> string(5) "2|2.6" }
 ```
 
-**toPrices**
+**toLinePrices**
 
-Returns the items as [prices](#prices) of the type `'tax'`, e.g. to store them as order totals or to show them by the [Price Display](#price-display). For a tax of a [combined tax](#combined-tax), the combined tax is kept in the meta `'tax_parent'`, so `createTaxBreakdownFromPrices()` creates the breakdown with it again.
+Returns the items as [line prices](#line-prices) of the type `'tax'`, e.g. to store them as order totals or to show them by the [Price Display](#price-display). For a tax of a [combined tax](#combined-tax), the combined tax is kept in the meta `'tax_parent'`, so `createTaxBreakdownFromLinePrices()` creates the breakdown with it again.
 
 ```php
-use Tobento\Service\Money\Price\PricesInterface;
+use Tobento\Service\Money\Price\LinePricesInterface;
 
-var_dump($taxBreakdown->toPrices() instanceof PricesInterface);
+$taxLinePrices = $taxBreakdown->toLinePrices();
+
+var_dump($taxLinePrices instanceof LinePricesInterface);
 // bool(true)
 
-var_dump($taxBreakdown->toPrices()->first()?->get()->value());
+var_dump($taxLinePrices->get(key: 0)?->get()->value());
 // string(5) "99.80"
 ```
 
@@ -4246,21 +4283,21 @@ try {
 
 Catch it only where values come from outside, e.g. an api or stored data. Values written in your own code need no try/catch: an invalid one is a mistake in the code, which the exception should reveal, so you can fix it.
 
-**createTaxBreakdownFromPrices**
+**createTaxBreakdownFromLinePrices**
 
-Creates a breakdown from tax prices, e.g. those of `toPrices()` stored as order totals. Each price becomes an item from its tax, net and gross. The meta `'tax_parent'` gives the combined tax of an item. All prices are used, whatever their type, so pass only the tax prices.
+Creates a breakdown from tax line prices, e.g. those of `toLinePrices()` stored as order totals. Each price becomes an item from its tax, net and gross. The meta `'tax_parent'` gives the combined tax of an item. All prices are used, whatever their type, so pass only the tax prices. Stored line prices are created again by `createLinePricesFromArray()` of the [Prices Factory](#prices-factory).
 
 ```php
 use Tobento\Service\Money\Tax\Breakdown\TaxBreakdownFactory;
 use Tobento\Service\Money\Tax\Breakdown\TaxBreakdownInterface;
 
-$taxPrices = $taxBreakdown->toPrices();
+$taxLinePrices = $taxBreakdown->toLinePrices();
 
-$taxBreakdown = new TaxBreakdownFactory()->createTaxBreakdownFromPrices(
-    // The tax prices, e.g. the stored order totals filtered by the type 'tax':
-    prices: $taxPrices->filterType('tax'),
+$taxBreakdown = new TaxBreakdownFactory()->createTaxBreakdownFromLinePrices(
+    // The tax line prices, e.g. the stored tax totals of an order:
+    linePrices: $taxLinePrices,
 
-    // The currency of the prices, also used if there are no prices:
+    // The currency of the line prices, also used if there are none:
     currencyKey: 'CHF',
 );
 
@@ -4278,7 +4315,7 @@ use Tobento\Service\Money\Exception\TaxBreakdownCreateException;
 use Tobento\Service\Money\Tax\Breakdown\TaxBreakdownFactory;
 
 try {
-    $taxBreakdown = new TaxBreakdownFactory()->createTaxBreakdownFromPrices(prices: $taxPrices, currencyKey: 'EUR');
+    $taxBreakdown = new TaxBreakdownFactory()->createTaxBreakdownFromLinePrices(linePrices: $taxLinePrices, currencyKey: 'EUR');
 } catch (TaxBreakdownCreateException $e) {
     echo $e->getMessage();
     // Tax breakdown price currency [CHF] is not [EUR]
@@ -6150,6 +6187,7 @@ var_dump($taxBreakdown->taxAmount()->round(precision: 2)->value());
 Interfaces for objects having prices, e.g. a product or a shipping method:
 
 - `HasPriceInterface::price()` and `HasPricesInterface::prices()` for objects holding them.
+- `HasLinePricesInterface::linePrices()` for objects holding [line prices](#line-prices), e.g. an amount from the order lines.
 - `PriceAwareInterface::toPrice()` and `PricesAwareInterface::toPrices()` for objects creating them.
 
 ```php
