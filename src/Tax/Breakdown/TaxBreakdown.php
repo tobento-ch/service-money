@@ -17,9 +17,9 @@ use ArrayIterator;
 use Tobento\Service\Money\Exception\InvalidArgumentException;
 use Tobento\Service\Money\Number\Number;
 use Tobento\Service\Money\Number\NumberInterface;
+use Tobento\Service\Money\Price\LinePrices;
+use Tobento\Service\Money\Price\LinePricesInterface;
 use Tobento\Service\Money\Price\Price;
-use Tobento\Service\Money\Price\Prices;
-use Tobento\Service\Money\Price\PricesInterface;
 use Traversable;
 
 /**
@@ -124,13 +124,13 @@ class TaxBreakdown implements TaxBreakdownInterface
     }
 
     /**
-     * Returns the items as prices of type 'tax', e.g. to store them as order totals:
+     * Returns the items as line prices of type 'tax', e.g. to store them as order totals:
      * the tax of the item, the net it is calculated on and the gross (net plus tax).
      * For a tax of another tax (e.g. GST of a combined tax) the parent tax snapshot is in meta['tax_parent'].
      *
-     * @return PricesInterface
+     * @return LinePricesInterface
      */
-    public function toPrices(): PricesInterface
+    public function toLinePrices(): LinePricesInterface
     {
         $prices = [];
 
@@ -145,7 +145,7 @@ class TaxBreakdown implements TaxBreakdownInterface
             );
         }
 
-        return new Prices(...$prices);
+        return new LinePrices(prices: $prices);
     }
 
     /**
