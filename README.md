@@ -1663,15 +1663,31 @@ var_dump($linePrices->get(key: 'coffee'));
 // NULL
 ```
 
+**withAdded**
+
+Returns a new instance with the prices of the specified line prices added after the prices, e.g. the totals after the item totals. The keys of the prices are kept, the added prices get the next int keys. So prices with the same key never replace each other.
+
+```php
+$allLinePrices = $linePrices->withAdded(new LinePrices(prices: [
+    'shipping' => $priceFactory->createPrice(gross: '8.50', tax: 1),
+]));
+
+var_dump($allLinePrices instanceof LinePricesInterface);
+// bool(true)
+
+var_dump(array_keys($allLinePrices->all()));
+// array(3) { [0]=> string(5) "shirt" [1]=> string(3) "tea" [2]=> int(0) }
+```
+
 **all**
 
-Returns all prices keyed like given, e.g. to add them up with the [Price Calculator](#price-calculator).
+Returns all prices keyed like given, e.g. to work with the array. To add them up, pass them to `sum()` of the [Price Calculator](#price-calculator).
 
 ```php
 var_dump(array_keys($linePrices->all()));
 // array(2) { [0]=> string(5) "shirt" [1]=> string(3) "tea" }
 
-$totalPrice = $priceFactory->calculator()->sum(...$linePrices->all());
+$totalPrice = $priceFactory->calculator()->sum($linePrices);
 
 var_dump($totalPrice->gross()->value());
 // string(6) "127.00"
@@ -1727,7 +1743,7 @@ $feeLinePrices = $calculator->split(amount: '3.00', prices: $linePrices, currenc
 
 $splitPrice = new SplitPrice(
     // The price, the sum of the line prices:
-    price: $calculator->sum(...$feeLinePrices->all()),
+    price: $calculator->sum($feeLinePrices),
 
     // The line prices, the price itself if not split:
     linePrices: $feeLinePrices,
@@ -1784,7 +1800,7 @@ var_dump($feeLinePrices instanceof LinePricesInterface);
 var_dump($feeLinePrices->get(key: 'shirt')?->gross()->value());
 // string(4) "2.12"
 
-$taxBreakdown = $calculator->taxBreakdown(prices: $feeLinePrices->all(), currency: $chf);
+$taxBreakdown = $calculator->taxBreakdown(prices: $feeLinePrices, currency: $chf);
 
 var_dump($taxBreakdown->count());
 // int(2)
@@ -1969,7 +1985,7 @@ var_dump($calculator->subtract(price: $shirtPrice, other: $shippingPrice)->gross
 
 **sum**
 
-Returns all prices added, e.g. for a cart total. The tax is kept if all prices have the same tax, otherwise it is a [MixedTax](#mixed-tax). No prices throw an `InvalidArgumentException`.
+Returns all prices added, e.g. for a cart total. [Line prices](#line-prices) are added by their prices. The tax is kept if all prices have the same tax, otherwise it is a [MixedTax](#mixed-tax). No prices throw an `InvalidArgumentException`.
 
 ```php
 $totalPrice = $calculator->sum(
@@ -1979,6 +1995,23 @@ $totalPrice = $calculator->sum(
 
 var_dump($totalPrice->gross()->value());
 // string(5) "62.30"
+```
+
+Pass line prices as they are, not spread, as their keys may be mixed, e.g. item keys:
+
+```php
+use Tobento\Service\Money\Price\LinePrices;
+
+$totalPrice = $calculator->sum(
+    new LinePrices(prices: [
+        'shirt' => $priceFactory->createPrice(gross: '89.80', tax: 1),
+        'tea' => $priceFactory->createPrice(gross: '37.20', tax: 2),
+    ]),
+    $priceFactory->createPrice(gross: '8.50', tax: 1),
+);
+
+var_dump($totalPrice->gross()->value());
+// string(6) "135.50"
 ```
 
 **round**
@@ -2129,7 +2162,7 @@ var_dump($calculator->currencyConverter());
 
 **taxBreakdown**
 
-Returns the net, tax and gross amounts per tax, e.g. for an invoice. Pass the line prices, not a total: a total with different taxes has a [MixedTax](#mixed-tax). More in [Tax Breakdown](#tax-breakdown).
+Returns the net, tax and gross amounts per tax, e.g. for an invoice. Pass the line prices as an array or as [line prices](#line-prices), not a total: a total with different taxes has a [MixedTax](#mixed-tax). More in [Tax Breakdown](#tax-breakdown).
 
 ```php
 use Tobento\Service\Money\Tax\Breakdown\TaxBreakdownInterface;
